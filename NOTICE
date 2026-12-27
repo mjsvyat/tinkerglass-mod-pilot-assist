@@ -1,0 +1,19 @@
+Pilot Assist, a mod for tinkerglass on the DJI Goggles 3
+Copyright (c) 2026 mjsvyat
+GNU Affero General Public License v3.0 or later, see LICENSE.
+
+It is built on work of others, all under the AGPL-3.0:
+- tinkerglass, copyright (c) 2026 Zuim, https://github.com/tinkerglass-org/tinkerglass: the platform, its SDK and its UI toolkit.
+  tinkerglass is based on toolya (https://toolya.dev) and natartos, copyright (c) 2026 grom-labs. "toolya — https://toolya.dev"
+  is to be preserved in all copies and modified versions.
+- tinkerglass-mod-whoopgates by Quintin: how the overlay layer GFX1 is opened, placed and given back (src/dev/pane.c), the tiles (src/core/draw.c).
+- tinkerglass-mod-overlap by juliensnz: text and fonts (src/core/canvas.c, assets/*.tgf), the background program.
+- tinkerglass-mod-hud by evan-zubov: DisplayPortProcess and the message's layout (src/tap.c), the camera's field of view.
+- tinkerglass-mod-model-finder: how Betaflight writes latitude and longitude (src/core/osd.c).
+The map: © OpenMapTiles © OpenStreetMap contributors (ODbL), served by OpenFreeMap. The terrain: Mapzen Terrain Tiles; sources and required
+attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+assets/roots.pem: root certificates from Mozilla's CA certificate program, MPL-2.0, https://mozilla.org/MPL/2.0/.
+assets/map.tgf is Noto Sans, SIL Open Font License, see assets/OFL-Noto.txt.
+The other fonts are Atkinson Hyperlegible, SIL Open Font License, see assets/OFL.txt.
+
+Not affiliated with, authorized or endorsed by DJI or Betaflight.

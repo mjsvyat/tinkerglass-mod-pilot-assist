@@ -1,0 +1,8 @@
+build/
+out/
+gen/
+# notes and large pictures of the author
+DESIGN.md
+docs/*.png
+discord-post.md
+tools/phone.ps1
