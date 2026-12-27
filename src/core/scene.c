@@ -26,10 +26,12 @@ void pa_camera_set(pa_camera *c, const pa_pose *p, const pa_look *l) {
     c->focal = (float)((l->four_three ? 720 : 960) / tan(110.4 / 2 * RAD));
 }
 
-void pa_camera_head(pa_camera *c, const pa_pose *head) {
+#define WIDE_W 1392             /* 928 of 720 lines, over the panel's whole height */
+
+void pa_camera_head(pa_camera *c, const pa_pose *head, int wide) {
     const pa_look level = { 0 };
     pa_camera_set(c, head, &level);
-    c->focal = (float)(960 / tan(39.0 / 2 * RAD));
+    c->focal = (float)(wide ? WIDE_W / 2 / tan(54.0 / 2 * RAD) : 960 / tan(39.0 / 2 * RAD));
 }
 
 static pa_vec see(const pa_camera *c, pa_vec p) {
@@ -186,10 +188,12 @@ static void draw_mark(pa_canvas *c, const tgf_font *font, const pa_camera *cam, 
     column(c, font, cam, foot, m->zone_r, pa_kind_name(m->kind), newest, 1, l);        /* in flight nothing of it in the middle */
 }
 
+static pa_box cameras(const pa_look *l) { return l->wide ? (pa_box){ (PA_W - WIDE_W) / 2, 0, (PA_W + WIDE_W) / 2, PA_H } : (pa_box){ 0, 0, PA_W, PA_H }; }
+
 int pa_beacon(pa_canvas *c, const tgf_font *font, const pa_pose *head, pa_vec foot, double zone_r, const char *name, const pa_look *l) {
     pa_camera cam;
-    c->clip = (pa_box){ 0, 0, PA_W, PA_H };
-    pa_camera_head(&cam, head);
+    c->clip = cameras(l);
+    pa_camera_head(&cam, head, l->wide);
     column(c, font, &cam, foot, zone_r, name, 1, l->center_dim, l);
     return c->lit > 0;
 }
@@ -208,7 +212,7 @@ static void corner(pa_canvas *c, const tgf_font *font, int i, int n, const char 
 
 int pa_beacon_text(pa_canvas *c, const tgf_font *font, const pa_vec *way, const pa_mark *m, const pa_look *l) {
     char t[160], b[24];
-    c->clip = (pa_box){ 0, 0, PA_W, PA_H };
+    c->clip = cameras(l);
     if (way) snprintf(t, sizeof t, pa_t("%s %s to the %s"), pa_kind_name(m->kind), metres(hypot(way->e, way->n), b, sizeof b), pa_side(atan2(way->e, way->n) / RAD));
     else snprintf(t, sizeof t, pa_t("%s: no GPS in the goggles yet"), pa_kind_name(m->kind));
     corner(c, font, 0, 2, t, l->crash_rgb, l);

@@ -52,8 +52,9 @@
 #define HEAD_MS 20              /* over Real View: a head turns faster than a drone's picture comes */
 #define STILL_MS 500            /* without a video: only text, that hardly changes */
 
-/* Both processes'. ours: DJI's AR service is off because of us; view: it runs, for DJI's Real View; 2: that is open */
-static struct { int ours, view; } *g_both;
+/* Both processes'. ours: DJI's AR service is off because of us; view: it runs, for DJI's Real View; 2: that is open;
+ * theirs: another mod had stopped it, and we have started it for Real View: afterwards it is stopped again */
+static struct { int ours, view, theirs; } *g_both;
 
 static volatile sig_atomic_t g_stop;
 static void on_signal(int s) { (void)s; g_stop = 1; }
@@ -127,17 +128,86 @@ static int load_fonts(tgf_font f[3]) {
 #define VIEW_ASKED_MS 12000             /* it does not open after all */
 #define VIEW_AFTER_MS 2000              /* closed, until DJI's menus have their layers back */
 
-typedef struct { int open; int64_t back_at; } pa_view;     /* back_at: when to take the layer again, 0: not known yet */
+typedef struct { int open, pip; int64_t back_at; } pa_view; /* back_at: when to take the layer again, 0: not known yet; pip: opened with the drone's picture */
+
+/* ---- The layer. HUD, OverLap, Whoop Gates and PC Display draw there too, one at a time. So it is ours only while there is something to
+ * show, and DJI's AR service, which each of them stops, goes on afterwards, unless one of them is there by then ---- */
+
+#define IDLE_MS 30000                   /* the service is not started and stopped with every little hint */
+
+/* The file and the note first: whatever happens from then on, the service is started again */
+static int layer_take(void) {
+    if (!g_both->ours) {
+        tgc_write_str(in_run("arhome.off"), "1\n");
+        g_both->ours = 1;
+        const int r = pa_ar_stop();
+        if (r < 1) { g_both->ours = 0; unlink(in_run("arhome.off")); }
+        if (r < 0) return -1;
+        static int was = -1;
+        if (r != was) LOG('I', "the layer: %s", r ? "DJI's AR service is stopped" : "DJI's AR service was off already, another mod has stopped it");
+        was = r;
+    }
+    return pa_pane_open();
+}
+
+static void ar_back(void) {
+    if (g_both->ours) pa_ar_start();
+    g_both->ours = 0;
+    unlink(in_run("arhome.off"));
+}
+
+static void layer_give(int *pane) {
+    if (*pane) pa_pane_close();
+    *pane = 0;
+    if (!g_both->ours || pa_pane_others()) return;     /* it found the service off: it starts it no more, so that stays for us */
+    ar_back();
+    LOG('I', "the layer: nothing to show, DJI's AR service runs again");
+}
+
+/* Another mod is done and has started the service under us */
+static void layer_check(int *pane) {
+    if (g_both->view || (!*pane && !g_both->ours) || !pa_ar_on()) return;
+    if (*pane) pa_pane_close();
+    *pane = 0;
+    g_both->ours = 0;
+    unlink(in_run("arhome.off"));
+    LOG('I', "the layer: DJI's AR service was started by another mod");
+}
+
+/* Real View Wide shows more of the cameras' picture, smaller: its state file names DJI's camera process that carries the mode */
+static int in_mod(const char *file, char *b, size_t n) {
+    char p[PATH_MAX];
+    const char *root = getenv("TG_RUN_ROOT");
+    return tg_status_read(tgc_join(p, sizeof p, root && *root ? root : ".", file), b, n);
+}
+
+static int wide_view(void) {
+    char b[128], mode[16] = "", line[512];
+    int pid = 0, there = 0;
+    if (in_mod("realview_wide/applied", b, sizeof b) < 0 || sscanf(b, "%d %15s", &pid, mode) != 2 || strcmp(mode, "wide")) return 0;
+    snprintf(b, sizeof b, "/proc/%d/maps", pid);
+    FILE *f = fopen(b, "re");
+    while (f && !there && fgets(line, sizeof line, f)) there = strstr(line, "realview_wide") != NULL;
+    if (f) fclose(f);
+    return there;
+}
+
+/* and it can swap the two pictures: then the cameras are the small one, and nothing of ours fits */
+static int swapped_view(const pa_view *v) {
+    char b[600];
+    return v->pip && in_mod("realview_wide/display.conf", b, sizeof b) >= 0 && strstr(b, "swap = 1");
+}
 
 static void lend(pa_view *v, int *pane, int64_t now) {
     if (g_both->view) return;
     if (*pane) pa_pane_close();
     *pane = 0;
-    pa_ar_start();
-    g_both->ours = 0; g_both->view = 1;
+    g_both->theirs = !g_both->ours && !pa_ar_on() && !pa_pane_others();
+    if (g_both->theirs) pa_ar_start();
+    ar_back();
+    g_both->view = 1;
     pa_head_close();
-    unlink(in_run("arhome.off"));
-    *v = (pa_view){ 0, now + VIEW_ASKED_MS };
+    *v = (pa_view){ .back_at = now + VIEW_ASKED_MS };
     LOG('I', "Real View: the layer is DJI's");
 }
 
@@ -145,6 +215,7 @@ static void view_told(pa_view *v, int *pane, const pa_packet *k, int64_t now) {
     if (k->data[0] == PA_VIEW_ASKED) {
         if (!g_both->view) lend(v, pane, now);
         else if (!v->open) v->back_at = now + VIEW_ASKED_MS;           /* closed a moment ago, and again */
+        if (!v->open) v->pip = k->len > 1 && k->data[1];
         return;
     }
     if (k->data[0] != PA_VIEW_STATE || k->len < 3) return;
@@ -174,10 +245,9 @@ static int trial(pa_canvas *c, const tgf_font *font, const pa_look *look, int64_
 
 static void take_back(pa_view *v, int64_t now) {
     if (!g_both->view || !v->back_at || now < v->back_at) return;
-    if (pa_ar_stop(0) < 0) { v->back_at = now + 5000; return; }
-    tgc_write_str(in_run("arhome.off"), "1\n");
-    g_both->ours = 1; g_both->view = 0;
-    LOG('I', "Real View is closed: the layer is ours again");
+    if (g_both->theirs && pa_ar_stop() < 0) { v->back_at = now + 5000; return; }
+    g_both->view = g_both->theirs = 0;
+    LOG('I', "Real View is closed");
 }
 
 /* How the head sensor's zero lies to north: by hand (Set North) or from a walk */
@@ -194,6 +264,7 @@ static void north_by_hand(int64_t now) {
 }
 
 #define SIGNAL_MS 4500
+#define GONE_MS 60000                   /* so long the hint goes on after the link is lost */
 
 /* The goggles' own GPS. Everybody asks here: a fix is fresh only once */
 static struct { pa_fix fix, was; pa_vec by; unsigned n; int off; } g_here;       /* off: the place he stood at was off by this much */
@@ -344,7 +415,7 @@ static int work(void) {
     static pa_marks marks;
     static pa_antenna antenna;
     int low = 100, high = 0, percent = -1;      /* the signal in this minute */
-    int64_t heard = 0;                          /* when the antennas' levels last came */
+    int64_t heard = 0, linked = 0;              /* when the antennas' levels last came; when there was a picture's signal */
     tgf_font fonts[3];
     pa_look look = { 0 };
     int font = 1;
@@ -359,8 +430,9 @@ static int work(void) {
     double cost = 0, most = 0, sum = 0;
     unsigned pictures = 0, samples = 0;
     int shown = 0, open = 0, has = 0, made = 0, flew = 0;      /* made: the newest marker is of the last flight */
-    pa_view view = { g_both->view == 2, g_both->view == 1 ? tgc_mono_ms() + VIEW_ASKED_MS : 0 };
-    int planted = 0;
+    pa_view view = { .open = g_both->view == 2, .back_at = g_both->view == 1 ? tgc_mono_ms() + VIEW_ASKED_MS : 0 };
+    int planted = 0, taken = 0, swapped = 0;    /* taken: another mod has the layer */
+    int64_t used_at = tgc_mono_ms();
     pa_look_load(&look, &font);
     status("blue", "Waiting", "No OSD from the drone yet");
     LOG('I', "running");
@@ -379,6 +451,8 @@ static int work(void) {
             if (k.magic == PA_MAGIC_VIEW && k.len) { view_told(&view, &open, &k, tgc_mono_ms()); if (g_both->view) shown = 0; continue; }
             if (k.magic == PA_MAGIC_SIGNAL && k.len == 1) {
                 float yaw = 0, pitch, roll;
+                if (k.data[0]) linked = k.ms;
+                else if (!linked || k.ms - linked > GONE_MS) continue;          /* DJI tells 0 for ever while no drone is there */
                 if (k.data[0] < low) low = k.data[0];
                 if (k.data[0] > high) high = k.data[0];
                 percent = k.data[0];            /* DJI's own number is coarse: only without the levels */
@@ -428,10 +502,15 @@ static int work(void) {
                 LOG(pa_marks_save(&marks) < 0 ? 'E' : 'I', "a place marked by hand was off, moved by %.1f m", hypot(g_here.by.e, g_here.by.n));
                 changed(pa_marks_path(), &marks_was);
             }
+            layer_check(&open);
             if (open) pa_pane_place();
+            look.wide = view.open && wide_view();
+            swapped = view.open && swapped_view(&view);
             look.quiet = tgc_exists(ui_busy());            /* a menu is there: no words over it */
             const int live = osd_ms && now - osd_ms < 2000;
-            if (g_both->view) status("blue", "Real View", look.room ? "Trial column, where you looked when it opened" : !look.gps ? "GPS is switched off" : look.crash_on ? "Crash markers over the cameras" : "Crash Marker is off");
+            if (taken) status("amber", "Layer in use", "Another mod draws over the video, switch it off");
+            else if (swapped) status("blue", "Real View", "The drone's picture fills the view");
+            else if (g_both->view) status("blue", "Real View", look.room ? "Trial column, where you looked when it opened" : !look.gps ? "GPS is switched off" : look.crash_on ? "Crash markers over the cameras" : "Crash Marker is off");
             else if (!live) status(marks.n ? "blue" : "grey", marks.n ? "Marker saved" : "Waiting", marks.n ? "Open Settings, Marks" : "No OSD from the drone yet");
             else if (look.room && !(~has & ATTITUDE)) status("blue", "Room Test", "Horizon only, switch it off to fly");
             else if (~has & (ATTITUDE | PA_ALT)) { char t[160] = "Turn on: "; pa_osd_missing(has, ATTITUDE | PA_ALT, t + 9, sizeof t - 9); status("amber", "OSD incomplete", t); }
@@ -444,11 +523,11 @@ static int work(void) {
         if (g_both->view) {
             draw_at = now + STILL_MS;
             if (!view.open) continue;
-            if (!look.room && !(look.crash_on && look.gps)) { if (open) pa_pane_close(); open = planted = 0; pa_head_close(); continue; }
+            if (swapped || (!look.room && !(look.crash_on && look.gps))) { if (open) pa_pane_close(); open = planted = 0; pa_head_close(); continue; }
             const double from = cpu_ms();
             pa_wipe(&canvas);
             const int seen = look.room ? trial(&canvas, &fonts[font], &look, now, &planted) : finder(&canvas, &fonts[font], &look, &marks, &flight, now);
-            if (seen && !open && now >= open_at) { open = pa_pane_open() == 0; open_at = now + 5000; }
+            if (seen && !open && now >= open_at) { open = pa_pane_open() == 0; open_at = now + 5000; taken = !open; }
             if (open && (seen || shown)) shown = pa_pane_show(&canvas) == 0 ? seen : shown;
             cost = cpu_ms() - from;
             sum += cost; pictures++; samples++;
@@ -483,8 +562,10 @@ static int work(void) {
             if (guiding) any = guide(&canvas, &fonts[2], &look, &antenna, &flight, known && look.gps ? &pose.at : NULL, now);
             else pa_head_read(now, &yaw, &pitch, &roll);        /* keeps the sensor there for the first reading of the signal */
         } else if (antenna.ms) { memset(&antenna, 0, sizeof antenna); pa_head_close(); pa_radio_close(); }
-        if (any && !open && now >= open_at) { open = pa_pane_open() == 0; open_at = now + 5000; }
+        if (any) used_at = now;
+        if (any && !open && now >= open_at) { open = layer_take() == 0; open_at = now + 5000; taken = !open; }
         if (open && (any || shown)) shown = pa_pane_show(&canvas) == 0 ? any : shown;
+        if (now - used_at > IDLE_MS) { taken = 0; if (open || g_both->ours) { layer_give(&open); shown = 0; } used_at = now; }
         cost = cpu_ms() - before;
         sum += cost; pictures++;
         if (cost > most) most = cost;
@@ -526,10 +607,9 @@ int main(int argc, char **argv) {
     g_both = mmap(NULL, sizeof *g_both, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     /* switched on while Real View is open: DJI's AR service has to go on, or it could not be closed any more */
     const int view = tgc_exists(in_run(PA_VIEW));
-    if (g_both != MAP_FAILED && ((view && !was_ours) || pa_ar_stop(was_ours) == 0)) {
-        if (view) { pa_ar_start(); unlink(in_run("arhome.off")); g_both->view = 2; LOG('I', "Real View is open already"); }
-        g_both->ours = pa_ar_ours();
-        if (g_both->ours) tgc_write_str(in_run("arhome.off"), "1\n");
+    if (g_both != MAP_FAILED) {
+        g_both->ours = was_ours;
+        if (view) { ar_back(); g_both->view = 2; LOG('I', "Real View is open already"); }
         for (int tries = 0; tries < 3 && !g_stop; tries++) {
             const pid_t child = fork();
             if (child < 0) { LOG('E', "no process: %s", strerror(errno)); break; }
@@ -546,8 +626,8 @@ int main(int argc, char **argv) {
             LOG('E', "the drawing process ended with signal %d%s", WTERMSIG(st), tries < 2 ? ", once more" : ": given up until it is switched on again");
             tgc_sleep_ms(2000);
         }
-        if (g_both->ours) pa_ar_start();
-        unlink(in_run("arhome.off"));
+        for (int i = 0; i < 15 && g_both->ours && pa_pane_others(); i++) tgc_sleep_ms(200);     /* another mod may be about to finish */
+        ar_back();
     }
     unlink(in_run("status")); unlink(in_run(PA_STATE));
     LOG('I', "stopped");

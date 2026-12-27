@@ -11,7 +11,7 @@ static void *fake_dlsym(void *h, const char *n) { (void)h; (void)n; union { int 
 #include "../../src/tap.c"
 #undef dlsym
 /* the AR service needs a second after pilotd gave it back */
-static int ar_ready(void) { static int n; return access("arhome.off", F_OK) ? ++n > 15 : (n = 0); }
+static int ar_ready(void) { static int n; return access("ar.stopped", F_OK) ? ++n > 15 : (n = 0); }
 /* every message of the simulator goes through the tap instead of into the parser */
 static int through(void *o, const uint8_t *d, size_t len, int64_t ms, void *out) {
     (void)o; (void)ms; (void)out;

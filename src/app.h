@@ -17,7 +17,7 @@ typedef struct { unsigned magic; unsigned len; long long ms; unsigned char data[
 #define PA_MAGIC 0x31415041u
 #define PA_PACKET_HEAD 16
 /* The same packet about DJI's Real View (the goggles' cameras). data[0]: PA_VIEW_ASKED, a double tap waits until the overlay layer is
- * DJI's again; PA_VIEW_STATE, what DJI's VstManager tells its menus: data[1] 0 closed, else open; data[2] PA_VIEW_SWITCHING while it changes */
+ * DJI's again, data[1]: with the drone's picture in a corner; PA_VIEW_STATE, what DJI's VstManager tells its menus: data[1] 0 closed, else open; data[2] PA_VIEW_SWITCHING while it changes */
 #define PA_MAGIC_VIEW 0x31565041u
 #define PA_VIEW_ASKED 1
 #define PA_VIEW_STATE 2

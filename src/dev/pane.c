@@ -19,30 +19,27 @@
 #define SWITCH "dji.arhome_service"
 #define STATE "init.svc.dji_arhome"
 
-static int g_ar_ours;
+int pa_ar_on(void) {
+    char on[PROP_VALUE_MAX] = "";
+    return __system_property_get(SWITCH, on) > 0 && strcmp(on, "0");
+}
 
-int pa_ar_ours(void) { return g_ar_ours; }
-
-int pa_ar_stop(int was_ours) {
+int pa_ar_stop(void) {
     char on[PROP_VALUE_MAX] = "", now[PROP_VALUE_MAX] = "";
     if (__system_property_get(SWITCH, on) <= 0) { LOG('E', "cannot tell whether DJI's AR service runs"); return -1; }
-    g_ar_ours = was_ours;
-    if (strcmp(on, "0")) {
-        if (__system_property_set(SWITCH, "0") != 0) { LOG('E', "cannot stop DJI's AR service"); return -1; }
-        g_ar_ours = 1;
-    } else if (!was_ours) { LOG('W', "the overlay layer is in use by another mod"); return -1; }
+    const int ran = strcmp(on, "0") != 0;
+    if (ran && __system_property_set(SWITCH, "0") != 0) { LOG('E', "cannot stop DJI's AR service"); return -1; }
     for (int i = 0; i < 250; i++) {
-        if (__system_property_get(STATE, now) > 0 && !strcmp(now, "stopped")) return 0;
+        if (__system_property_get(STATE, now) > 0 && !strcmp(now, "stopped")) return ran;
         tgc_sleep_ms(20);
     }
     LOG('E', "DJI's AR service does not stop");
-    pa_ar_start();
+    if (ran) pa_ar_start();
     return -1;
 }
 
 void pa_ar_start(void) {
-    if (g_ar_ours && __system_property_set(SWITCH, "1") != 0) LOG('E', "cannot start DJI's AR service again: a restart of the goggles does");
-    g_ar_ours = 0;
+    if (__system_property_set(SWITCH, "1") != 0) LOG('E', "cannot start DJI's AR service again: a restart of the goggles does");
 }
 
 /* ---- DJI's display library ----------------------------------------------- */
@@ -126,19 +123,30 @@ static int back(void *inst, int8_t plane, void *frame, void *user) {
     return 0;
 }
 
+/* What the display says about a layer after this word; NULL: nothing */
+static const char *about(const char *layer, const char *word) {
+    static char text[8192];
+    const int f = open("/proc/display/plane", O_RDONLY | O_CLOEXEC);
+    if (f < 0) return NULL;
+    const ssize_t n = read(f, text, sizeof text - 1);
+    close(f);
+    if (n <= 0) return NULL;
+    text[n] = 0;
+    const char *at = strstr(text, layer), *next = at ? strstr(at + strlen(layer), "plane ") : NULL, *is = at ? strstr(at, word) : NULL;
+    return is && (!next || is < next) ? is + strlen(word) : NULL;
+}
+
+int pa_pane_others(void) {
+    const char *is = g_plane < 0 ? about("plane 6 -", "status") : NULL;
+    is = is ? strstr(is, "user ") : NULL;
+    return is && !strncmp(is, "user enabled", 12);
+}
+
 /* DJI's menus are at 2 and this at 1; when its AR service was started again they are at 1, then this goes to 2: two layers at one place
  * and the display drops one (Whoop Gates' panel.h) */
 static int place(void) {
-    static char text[8192];
-    const int f = open("/proc/display/plane", O_RDONLY | O_CLOEXEC);
-    if (f < 0) return 1;
-    const ssize_t n = read(f, text, sizeof text - 1);
-    close(f);
-    if (n <= 0) return 1;
-    text[n] = 0;
-    const char *gfx0 = strstr(text, "plane 5 -"), *next = gfx0 ? strstr(gfx0 + 9, "plane ") : NULL, *order = gfx0 ? strstr(gfx0, "order: ") : NULL;
-    if (!order || (next && order > next)) return 1;
-    const int menus = atoi(order + 7);
+    const char *order = about("plane 5 -", "order: ");
+    const int menus = order ? atoi(order) : 0;
     return menus && menus != 2 ? 2 : 1;
 }
 
@@ -189,7 +197,9 @@ int pa_pane_open(void) {
     if (r) { LOG('E', "the display does not open: %d", r); return -1; }
     int8_t plane = GFX1;
     r = H.display_aquire_plane(g_disp, BY_NUMBER, &plane);
-    if (r) { LOG('E', "the overlay layer is taken: %d", r); return -1; }
+    static int told;
+    if (r) { if (!told++) LOG('W', "another mod has the overlay layer: %d", r); return -1; }
+    told = 0;
     g_plane = plane;
     g_place = 0;
     if (plane == GFX1) {

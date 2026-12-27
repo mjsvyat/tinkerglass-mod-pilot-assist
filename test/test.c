@@ -272,7 +272,7 @@ static void room(void) {
     pa_pose head = { 0 };
     pa_camera cam;
     float x, z;
-    pa_camera_head(&cam, &head);
+    pa_camera_head(&cam, &head, 0);
     pa_project(&cam, foot, &x, &z);
     CHECK(fabsf(x - 960) < 1 && fabsf(z - 829) < 3, "15 m ahead: its foot is %.0f pixels below the middle", z - 540);
     pa_beacon(&C, &font, &head, foot, 2, "TEST", &l);
@@ -280,14 +280,20 @@ static void room(void) {
     head.heading = 10; pa_wipe(&C); pa_beacon(&C, &font, &head, foot, 2, "TEST", &l);
     const int to = 960 - (int)(960 / tan(19.5 * DEG) * tan(10 * DEG));
     CHECK(lit_box(to - 10, 100, to + 10, 200) > 20 && !lit_box(950, 100, 970, 200), "the head 10 degrees to the right: it is %d pixels to the left", 960 - to);
-    head.heading = 0; head.pitch = 5; pa_camera_head(&cam, &head); pa_project(&cam, foot, &x, &z);
+    head.heading = 0; head.pitch = 5; pa_camera_head(&cam, &head, 0); pa_project(&cam, foot, &x, &z);
     CHECK(z > 1060, "the head up: it goes down");
-    head.pitch = 0; head.roll = 20; pa_camera_head(&cam, &head);
+    head.pitch = 0; head.roll = 20; pa_camera_head(&cam, &head, 0);
     float x2, z2;
     pa_project(&cam, (pa_vec){ 0, 15, -1 }, &x, &z); pa_project(&cam, (pa_vec){ 0, 15, 1 }, &x2, &z2);
     CHECK(x2 < x && z2 < z, "the right ear down: its top leans to the left");
     head.roll = 0; head.heading = 90; pa_wipe(&C); pa_beacon(&C, &font, &head, foot, 2, "TEST", &l);
     CHECK(lit_box(0, 300, 300, 780) > 100 && !lit_box(1000, 0, 1900, 1080), "it is to the left, out of the picture: an arrow at the left edge");
+    /* with the Real View Wide mod: 54 degrees over the middle 1392 columns */
+    l.wide = 1; head.heading = 0; pa_camera_head(&cam, &head, 1); pa_project(&cam, foot, &x, &z);
+    CHECK(fabsf(x - 960) < 1 && fabsf(z - 686) < 3, "the wide view: its foot is only %.0f pixels below the middle", z - 540);
+    head.heading = 25; pa_wipe(&C); pa_beacon(&C, &font, &head, foot, 2, "TEST", &l);
+    const int edge = 960 - (int)(696 / tan(27 * DEG) * tan(25 * DEG));
+    CHECK(lit_box(edge - 12, 100, edge + 12, 200) > 20 && !lit_box(0, 0, 263, PA_H), "25 degrees to the side it is still seen, and nothing beside the picture");
     pa_wipe(&C);
 }
 

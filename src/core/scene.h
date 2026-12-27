@@ -20,14 +20,16 @@ typedef struct {
     int trail_s;                /* how long the trail stays */
     float tilt;                 /* the camera's, degrees up */
     int four_three;             /* the picture is 4:3 */
+    int wide;                   /* the Real View Wide mod is at work */
 } pa_look;
 
 typedef struct { pa_vec at, right, up, ahead; float focal; } pa_camera;
 
 /* The live picture of the O4 and O4 Pro: 110.4 degrees wide (the HUD mod's measured table) */
 void pa_camera_set(pa_camera *c, const pa_pose *p, const pa_look *l);
-/* DJI's Real View: the goggles' own cameras, about 39 by 22 degrees over the whole panel (realview_wide's measurement, 2 degrees) */
-void pa_camera_head(pa_camera *c, const pa_pose *head);
+/* DJI's Real View: the goggles' own cameras, about 39 by 22 degrees over the whole panel (realview_wide's measurement, 2 degrees);
+ * wide: that mod's own view, about 54 by 43 degrees in the middle 1392 columns */
+void pa_camera_head(pa_camera *c, const pa_pose *head, int wide);
 /* Metres to pixels of the panel; the depth in m, below 0: behind the camera, x and y are nothing then */
 double pa_project(const pa_camera *c, pa_vec p, float *x, float *y);
 

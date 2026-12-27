@@ -153,11 +153,11 @@ static void *later(void *at) {
     return NULL;
 }
 
-static void tapped(toggle_fn *real, void *self) {
+static void tapped(toggle_fn *real, void *self, int pip) {
     static tap t;
-    const uint8_t ask = PA_VIEW_ASKED;
+    const uint8_t ask[2] = { PA_VIEW_ASKED, (uint8_t)pip };
     if (!real || __atomic_exchange_n(&g_tapped, 1, __ATOMIC_ACQ_REL)) return;
-    if (hand(PA_MAGIC_VIEW, &ask, 1) == 0) {
+    if (hand(PA_MAGIC_VIEW, ask, sizeof ask) == 0) {
         t = (tap){ real, self };
         pthread_t th;
         if (!pthread_create(&th, NULL, later, &t)) { pthread_detach(th); return; }
@@ -170,12 +170,12 @@ static void tapped(toggle_fn *real, void *self) {
 
 /* VirtualLvManager::triggerVirtualToggleRequestByIMU(): Real View with the drone's picture in a corner */
 __attribute__((visibility("default"))) void _ZN16VirtualLvManager32triggerVirtualToggleRequestByIMUEv(void *self) {
-    tapped(NEXT(toggle_fn, "_ZN16VirtualLvManager32triggerVirtualToggleRequestByIMUEv"), self);
+    tapped(NEXT(toggle_fn, "_ZN16VirtualLvManager32triggerVirtualToggleRequestByIMUEv"), self, 1);
 }
 
 /* VstManager::triggerNormalVstToggleRequest(): the cameras alone */
 __attribute__((visibility("default"))) void _ZN10VstManager29triggerNormalVstToggleRequestEv(void *self) {
-    tapped(NEXT(toggle_fn, "_ZN10VstManager29triggerNormalVstToggleRequestEv"), self);
+    tapped(NEXT(toggle_fn, "_ZN10VstManager29triggerNormalVstToggleRequestEv"), self, 0);
 }
 
 static void view_file(int open) {       /* on flash: only when it changes */

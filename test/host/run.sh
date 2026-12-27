@@ -1,5 +1,5 @@
 #!/bin/sh
-# The whole background process on the PC, with a stub for the display: TG=<tinkerglass checkout> OUT=<folder> sh test/host/run.sh; PART=2: GPS off and the Antenna Guide, 3: the trial of the column
+# The whole background process on the PC, with a stub for the display: TG=<tinkerglass checkout> OUT=<folder> sh test/host/run.sh; PART=2: GPS off and the Antenna Guide, 3: the trial of the column, 4: other mods on the layer
 set -e
 cd "$(dirname "$0")/../.."
 NDK=${NDK:-$HOME/android-ndk/android-ndk-r27d}

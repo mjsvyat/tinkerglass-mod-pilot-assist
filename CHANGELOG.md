@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2 - 2026-12-27
+
+Gets along with the other popular mods.
+
+- Installs with Network 0.4.0 and later. 0.4.1 asked for Network 0.3 and was refused by the catalogue, which offers 0.4.0.
+- The overlay layer is taken only while there is something to show and is given back 30 seconds later. Before, it was held all the time and HUD, OverLap, Whoop Gates and PC Display could not draw.
+- When another mod has the layer, Pilot Assist no longer quits without a word: it says "Layer in use", goes on saving crash markers and draws as soon as the layer is free.
+- Real View opens again when another mod has left DJI's AR service switched off.
+- With Real View Wide, the column is drawn for its wider view (calculated, not tried on the goggles yet).
+- Without a drone, Antenna Guide no longer shows 0% for ever.
+
 ## 0.4.1 - 2026-12-27
 
 From a video through the lens of the goggles, where the drone and the column are both seen.

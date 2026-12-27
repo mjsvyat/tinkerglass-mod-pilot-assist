@@ -2,6 +2,17 @@
 D=$(mktemp -d); cp -r "$1/." $D/; mkdir -p $D/run/mod $D/d $D/data/tinkerglass/log $D/data/tinkerglass/config; cd $D/run/mod
 export TG_ROOT=$D TG_RUN_DIR=$D/run/mod TG_DATA_DIR=$D/d TG_CONFIG_FILE=$D/data/tinkerglass/config/mjsvyat_pilot_assist.conf
 X=$D/bin; chmod +x $X/*
+if [ "$2" = 4 ]; then
+layer() { grep -E "value|detail" status; ls ar.stopped arhome.off 2>&1 | sed 's/^/   /'; }
+echo "-- nothing to show: DJI's AR service is left alone"; $X/pilotd toggle & sleep 2; layer
+echo "-- another mod has the layer and has stopped the service: a flight, the markers go on"; touch ar.stopped other; $X/sender 9 0; sleep 1; layer; sleep 4; echo "markers: $(cat $D/d/marks.txt | wc -l)"
+echo "-- the other one leaves the layer, the service stays off: ours shows"; rm other; sleep 6; layer
+echo "-- a double tap: the service is started for Real View, and is off again after it"; $X/sender view & s=$!; sleep 4; layer; wait $s; sleep 4; layer
+echo "-- now it starts the service under us: we stop it, and it is ours to start"; rm ar.stopped; sleep 6; layer
+echo "-- another mod came on the layer: at the end we wait for it a little"; touch other; $X/pilotd toggle; sleep 1; rm other; sleep 1; layer
+echo "-- a hint, then nothing for 30 s: the service runs again"; rm -f $D/d/marks.txt; $X/pilotd toggle & sleep 1; $X/sender 9 0; sleep 6; layer; rm -f $D/d/marks.txt; sleep 20; layer; sleep 15; layer; $X/pilotd toggle; sleep 1
+cat $D/data/tinkerglass/log/*; cd /; rm -r "$D"; exit
+fi
 if [ "$2" = 3 ]; then
 echo "-- a place marked by hand, Real View open, north set by hand: the trial is written down"
 echo "1 1 4 1798000000 511289000 714300000 0 0 0 0 0 0 5" > $D/d/marks.txt; echo "12.0 $(cat /proc/sys/kernel/random/boot_id)" > north.txt; touch view.open; $X/pilotd toggle & sleep 9; $X/pilotd toggle; sleep 1

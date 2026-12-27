@@ -8,10 +8,12 @@
 
 #include "../core/draw.h"
 
-/* DJI's AR service owns the layer while it runs. stop: 0, or -1 (the log says why); start: gives it back, if stop took it */
-int pa_ar_stop(int was_ours);
-int pa_ar_ours(void);
+/* DJI's AR service owns the layer while it runs. Other mods stop it too. stop: 1 it was running, so whoever called has to start it
+ * again; 0 it was off already, because of another mod; -1 (the log says why). on: 1, 0 */
+int pa_ar_stop(void);
+int pa_ar_on(void);
 void pa_ar_start(void);
+int pa_pane_others(void);                       /* another mod shows something on the layer */
 
 int pa_pane_open(void);                         /* 0, or -1: the log says why */
 void pa_pane_place(void);                       /* stays under DJI's menus, wherever those are; now and then */

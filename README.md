@@ -51,6 +51,7 @@ The menu is in English or Russian, as your goggles are.
 | Reading the drone's GPS from the OSD | ✅ outdoors | works, 18 satellites |
 | Antenna Guide, up and down | 🟡 partly | shows; its accuracy is not measured yet |
 | The column's corrections in 0.4.1 | 🟡 on a recording | not tried outdoors yet |
+| Together with 19 other mods | 🟡 on the goggles, no drone | see [below](#with-other-mods) |
 | Crash Marker after a real crash | ❌ not yet | simulated flights only |
 | **Sky Trail (beta)** | ❌ not yet | simulated flights only |
 
@@ -67,10 +68,16 @@ The menu is in English or Russian, as your goggles are.
 
 ## Install
 
-1. Open the tinkerglass web app and turn on **Developer mode → Show and install untrusted mods**. The mod has not been
-   reviewed by tinkerglass.
-2. Install **Pilot Assist**. It needs the **Network** mod.
-3. On the goggles: More → tinkerglass → Mods → **Pilot Assist** → On. It is off again after every restart of the goggles.
+The mod catalogue is, for now, only in tinkerglass's development version. The normal app at tinkerglass.org does not have
+it yet.
+
+1. Open **https://dev.tinkerglass.org/app/** in Chrome or Edge and connect the goggles.
+2. Turn on **Developer mode → Show and install untrusted mods**. Pilot Assist has not been reviewed by tinkerglass.
+3. Choose **Pilot Assist** and **Network**, which it needs. Mods from the older app are replaced or removed by this
+   install, so look through the list before you confirm.
+4. **Try** runs it until the goggles restart and leaves your installation as it is. **Install** keeps it, together with the
+   development version of tinkerglass.
+5. On the goggles: More → tinkerglass → Mods → **Pilot Assist** → On. It is off again after every restart of the goggles.
 
 ## Finding the drone on foot
 
@@ -82,11 +89,25 @@ The menu is in English or Russian, as your goggles are.
 
 ## Good to know
 
-- It uses the overlay layer GFX1, so it does not run together with other mods that do (HUD, OverLap, Whoop Gates, PC Display).
-- DJI's AR features do not work while it is on. Real View does, it opens about a second later.
+- DJI's AR features do not work while it draws. Real View does, it opens about a second later.
 - Everything stays on the goggles. The one exception is the map download, which you start: the map servers
   (OpenFreeMap, AWS Open Data) get to know the area. The full list is under `capabilities` in [mod.json](mod.json).
 - If its drawing crashes, the video and DJI's OSD go on; it starts again by itself.
+
+## With other mods
+
+Installed and run together with 0.4.2 on the goggles, in groups, without a drone: Analog, Background, Sounds, Aircraft List,
+OSD Fonts, PC Display, Screencast, Themes, Quality of Life, Real View Wide, Look Up, Snow, Locale, Backpack, BF Configurator, AirDrop,
+OverLap, Whoop Gates and HUD. All of them started and stayed healthy.
+
+- **HUD, OverLap, Whoop Gates, PC Display** draw on the same overlay layer (GFX1), and only one mod at a time can. Pilot Assist
+  takes it only while it has something to show. If another mod has it, the menu says **Layer in use**, crash markers are still
+  saved, and it draws once the layer is free. HUD holds the layer from the start: switch HUD off and on again while Pilot
+  Assist draws, then HUD uses its other way of drawing and you see both.
+- **Real View Wide**: the column follows its wider view. This is calculated and has not been tried with the cameras open. When
+  you let the drone's picture fill the view, no column is drawn.
+- **Mods that use Wi-Fi** (AirDrop, Screencast, Backpack and others): stop them before you download a map.
+- OpenOFDM has not been tried together.
 
 ## Build and test
 
